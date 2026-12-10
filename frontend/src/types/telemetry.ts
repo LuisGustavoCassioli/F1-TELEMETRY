@@ -220,6 +220,41 @@ export interface TrackOption {
   trackName: string;
 }
 
+export interface LapHistoryEntry {
+  lapNumber: number;
+  lapTimeMs: number;
+  sector1Ms: number;
+  sector2Ms: number;
+  sector3Ms: number;
+  lapValid: boolean;
+  sector1Valid: boolean;
+  sector2Valid: boolean;
+  sector3Valid: boolean;
+}
+
+export interface TyreStintEntry {
+  endLap: number;
+  actualCompound: number;
+  visualCompound: number;
+  visualCompoundName: string;
+}
+
+export interface PlayerSessionHistory {
+  carIdx: number;
+  numLaps: number;
+  bestLapTimeLapNum: number;
+  bestSector1LapNum: number;
+  bestSector2LapNum: number;
+  bestSector3LapNum: number;
+  bestLapTimeMs: number | null;
+  bestSector1Ms: number | null;
+  bestSector2Ms: number | null;
+  bestSector3Ms: number | null;
+  theoreticalBestLapMs: number | null;
+  laps: LapHistoryEntry[];
+  tyreStints: TyreStintEntry[];
+}
+
 export interface ReceiverStatusDto {
   receiverListening: boolean;
   gameConnected: boolean;
@@ -247,6 +282,8 @@ export interface ReceiverStatusDto {
   strategy?: RaceStrategyAnalysisDto | null;
   formatSupported?: boolean;
   decodingStatus?: string;
+  playerSessionHistory?: PlayerSessionHistory | null;
+  activeSimulator?: string | null;
 }
 
 export interface UdpConfigDto {

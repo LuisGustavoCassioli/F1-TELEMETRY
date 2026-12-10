@@ -14,10 +14,12 @@ import com.raceengineer.telemetry.decoder.CarSetupDecoder;
 import com.raceengineer.telemetry.decoder.CarStatusDecoder;
 import com.raceengineer.telemetry.decoder.CarTelemetryDecoder;
 import com.raceengineer.telemetry.decoder.EventDataDecoder;
+import com.raceengineer.telemetry.decoder.ForzaTelemetryDecoder;
 import com.raceengineer.telemetry.decoder.LapDataDecoder;
 import com.raceengineer.telemetry.decoder.PacketHeaderDecoder;
 import com.raceengineer.telemetry.decoder.ParticipantsDecoder;
 import com.raceengineer.telemetry.decoder.SessionDataDecoder;
+import com.raceengineer.telemetry.decoder.SessionHistoryDecoder;
 import com.raceengineer.telemetry.packet.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,6 +52,8 @@ public class TelemetryProcessingService {
     private final CarStatusDecoder carStatusDecoder;
     private final CarSetupDecoder carSetupDecoder;
     private final ParticipantsDecoder participantsDecoder;
+    private final SessionHistoryDecoder sessionHistoryDecoder;
+    private final ForzaTelemetryDecoder forzaTelemetryDecoder;
     private final EventDataDecoder eventDataDecoder;
     private final EngineerEventService engineerEventService;
     private final RaceStrategyService raceStrategyService;
@@ -76,10 +80,11 @@ public class TelemetryProcessingService {
     private final AtomicReference<PlayerCarDamage> playerCarDamage = new AtomicReference<>(null);
     private final AtomicReference<PlayerCarSetup> playerCarSetup = new AtomicReference<>(null);
     private final AtomicReference<PlayerParticipantInfo> playerParticipant = new AtomicReference<>(null);
+    private final AtomicReference<PlayerSessionHistory> playerSessionHistory = new AtomicReference<>(null);
+    private final AtomicReference<String> activeSimulator = new AtomicReference<>(null);
     private final AtomicReference<Long> bestLapTimeMs = new AtomicReference<>(null);
     private final AtomicReference<String> activeSessionUid = new AtomicReference<>(null);
 
-    // Synchronized tracking for deterministic race strategy calculations
     private final Object strategyLock = new Object();
     private final Deque<Long> recentValidLapsMs = new ArrayDeque<>();
     private final Deque<Float> fuelBurnPerLapSamples = new ArrayDeque<>();
@@ -101,6 +106,8 @@ public class TelemetryProcessingService {
             CarStatusDecoder carStatusDecoder,
             CarSetupDecoder carSetupDecoder,
             ParticipantsDecoder participantsDecoder,
+            SessionHistoryDecoder sessionHistoryDecoder,
+            ForzaTelemetryDecoder forzaTelemetryDecoder,
             EventDataDecoder eventDataDecoder,
             EngineerEventService engineerEventService,
             RaceStrategyService raceStrategyService,
@@ -116,6 +123,8 @@ public class TelemetryProcessingService {
         this.carStatusDecoder = carStatusDecoder;
         this.carSetupDecoder = carSetupDecoder;
         this.participantsDecoder = participantsDecoder;
+        this.sessionHistoryDecoder = sessionHistoryDecoder;
+        this.forzaTelemetryDecoder = forzaTelemetryDecoder;
         this.eventDataDecoder = eventDataDecoder;
         this.engineerEventService = engineerEventService;
         this.raceStrategyService = raceStrategyService;
@@ -137,13 +146,18 @@ public class TelemetryProcessingService {
     }
 
     /**
-     * Processes an incoming raw UDP packet received from F1 25.
+     * Processes an incoming raw UDP packet received from F1 25 or Forza Motorsport / Horizon.
      */
     public PacketHeader processPacket(byte[] data, int length, String senderAddress) {
         totalPacketsReceived.incrementAndGet();
         packetsInCurrentSecond.incrementAndGet();
 
         try {
+            // Auto-detect Forza Data Out UDP packets (232B Sled, 311B FM Dash, 324B FH4/5 Dash)
+            if (forzaTelemetryDecoder.isForzaPacket(data, length)) {
+                return processForzaPacket(data, length, senderAddress);
+            }
+
             PacketHeader header = headerDecoder.decode(data, length);
 
             PacketType packetType = PacketType.fromId(header.packetId())
@@ -162,6 +176,7 @@ public class TelemetryProcessingService {
             lastPacketReceivedAt.set(Instant.now());
             lastSenderAddress.set(senderAddress);
             lastHeader.set(header);
+            activeSimulator.set("EA SPORTS F1 25");
 
             handleSessionSwitchIfNeeded(header);
 
@@ -199,17 +214,21 @@ public class TelemetryProcessingService {
                     PlayerParticipantInfo participant = participantsDecoder.decodePlayerParticipant(header, data, length);
                     playerParticipant.set(participant);
                 }
+                case SESSION_HISTORY -> {
+                    sessionHistoryDecoder.decodeIfPlayer(header, data, length)
+                            .ifPresent(playerSessionHistory::set);
+                }
                 case EVENT -> {
                     EventTelemetryData eventData = eventDataDecoder.decodeEventData(header, data, length);
                     engineerEventService.onEventPacket(eventData);
                 }
                 default -> {
-                    // Motion, Session History, Tyre Sets, etc. are validated and counted.
+                    // Motion, Tyre Sets, etc. are validated and counted.
                 }
             }
 
             long now = System.currentTimeMillis();
-            if (now - lastWebSocketBroadcastEpochMs >= 50) { // Broadcast up to 20Hz to UI
+            if (now - lastWebSocketBroadcastEpochMs >= 50) {
                 lastWebSocketBroadcastEpochMs = now;
                 webSocketHandler.broadcastStatus(getCurrentStatus());
             }
@@ -231,6 +250,45 @@ public class TelemetryProcessingService {
         }
     }
 
+    private PacketHeader processForzaPacket(byte[] data, int length, String senderAddress) {
+        ForzaTelemetryDecoder.ForzaDecodedFrame frame = forzaTelemetryDecoder.decode(data, length);
+        validPacketsReceived.incrementAndGet();
+        packetCountsByType.get(PacketType.CAR_TELEMETRY).incrementAndGet();
+        lastPacketReceivedAt.set(Instant.now());
+        lastSenderAddress.set(senderAddress);
+        activeSimulator.set(frame.simulatorName());
+
+        currentSession.set(frame.session());
+        playerTelemetry.set(frame.telemetry());
+        playerLapData.set(frame.lapData());
+        if (frame.carStatus() != null) {
+            playerCarStatus.set(frame.carStatus());
+        }
+        if (frame.lapData().lastLapTimeInMs() > 0) {
+            bestLapTimeMs.updateAndGet(cur ->
+                    (cur == null || frame.lapData().lastLapTimeInMs() < cur) ? frame.lapData().lastLapTimeInMs() : cur
+            );
+        }
+
+        if (frame.raceOn()) {
+            engineerEventService.onCarTelemetry(frame.telemetry());
+            engineerEventService.onLapData(frame.lapData());
+        }
+
+        long now = System.currentTimeMillis();
+        if (now - lastWebSocketBroadcastEpochMs >= 50) {
+            lastWebSocketBroadcastEpochMs = now;
+            webSocketHandler.broadcastStatus(getCurrentStatus());
+        }
+
+        PacketHeader syntheticHeader = new PacketHeader(
+                length, 0, 1, 0, 1, PacketType.CAR_TELEMETRY.getId(),
+                "forza", 0L, frame.timestampMs() / 1000f, frame.timestampMs(), frame.timestampMs(), 0, 255
+        );
+        lastHeader.set(syntheticHeader);
+        return syntheticHeader;
+    }
+
     private void handleSessionSwitchIfNeeded(PacketHeader header) {
         String incomingUid = header.sessionUidUnsigned();
         if (incomingUid == null || "0".equals(incomingUid)) {
@@ -240,6 +298,7 @@ public class TelemetryProcessingService {
         if (!incomingUid.equals(currentUid)) {
             activeSessionUid.set(incomingUid);
             bestLapTimeMs.set(null);
+            playerSessionHistory.set(null);
             resetStrategySamples();
             engineerEventService.onSessionChanged(incomingUid);
             persistActiveSessionMetadata(header);
@@ -272,7 +331,6 @@ public class TelemetryProcessingService {
             }
 
             if (currentLap > lastRecordedLapNum && lastRecordedLapNum > 0) {
-                // Completed a lap
                 long completedLapMs = lapData.lastLapTimeInMs();
                 if (!lastLapWasInvalidOrPit && completedLapMs > 20_000L && completedLapMs < 300_000L) {
                     bestLapTimeMs.updateAndGet(currentBest ->
@@ -284,7 +342,6 @@ public class TelemetryProcessingService {
                     }
                 }
 
-                // Sample fuel burn & tyre wear per lap (only if not in pit)
                 if (!lastLapWasInvalidOrPit) {
                     PlayerCarStatus cs = playerCarStatus.get();
                     if (cs != null && fuelAtLapStartKg != null) {
@@ -313,7 +370,6 @@ public class TelemetryProcessingService {
                 lastLapWasInvalidOrPit = lapData.currentLapInvalid() || lapData.pitStatus() > 0;
                 captureLapStartSnapshots();
             } else if (currentLap < lastRecordedLapNum) {
-                // Session restart / flashback
                 lastRecordedLapNum = currentLap;
                 lastLapWasInvalidOrPit = lapData.currentLapInvalid() || lapData.pitStatus() > 0;
                 captureLapStartSnapshots();
@@ -341,7 +397,7 @@ public class TelemetryProcessingService {
 
     private void persistActiveSessionMetadata(PacketHeader header) {
         String uid = header.sessionUidUnsigned();
-        if (uid == null || "0".equals(uid)) {
+        if (uid == null || "0".equals(uid) || "forza".equals(uid)) {
             return;
         }
         try {
@@ -417,12 +473,16 @@ public class TelemetryProcessingService {
         );
 
         PacketHeader header = lastHeader.get();
-        boolean formatSupported = header == null || header.packetFormat() == 2025 || header.packetFormat() == 2026;
+        String sim = activeSimulator.get();
+        boolean isForza = sim != null && sim.startsWith("Forza");
+        boolean formatSupported = header == null || isForza || header.packetFormat() == 2025 || header.packetFormat() == 2026;
         String decodingStatus;
         if (!receiverListening.get()) {
             decodingStatus = "RECEPTOR PARADO";
         } else if (!connected) {
-            decodingStatus = "AGUARDANDO PACOTES UDP NA PORTA " + properties.getPort();
+            decodingStatus = "AGUARDANDO PACOTES UDP (F1 25 / FORZA) NA PORTA " + properties.getPort();
+        } else if (isForza) {
+            decodingStatus = "DECODIFICAÇÃO ATIVA (" + sim.toUpperCase() + " DATA OUT)";
         } else if (!formatSupported) {
             decodingStatus = "FORMATO NÃO SUPORTADO (" + header.packetFormat() + ") — USE FORMAT 2025";
         } else {
@@ -455,7 +515,9 @@ public class TelemetryProcessingService {
                 playerParticipant.get(),
                 strategy,
                 formatSupported,
-                decodingStatus
+                decodingStatus,
+                playerSessionHistory.get(),
+                sim
         );
     }
 
@@ -475,6 +537,8 @@ public class TelemetryProcessingService {
         playerCarDamage.set(null);
         playerCarSetup.set(null);
         playerParticipant.set(null);
+        playerSessionHistory.set(null);
+        activeSimulator.set(null);
         bestLapTimeMs.set(null);
         resetStrategySamples();
         for (AtomicLong counter : packetCountsByType.values()) {

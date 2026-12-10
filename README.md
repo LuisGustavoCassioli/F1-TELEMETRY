@@ -24,8 +24,11 @@ Sem nuvem, sem Docker, sem assinaturas e sem APIs pagas de IA — toda a interpr
 
 ## Principais Funcionalidades
 
-- **Decodificação Oficial F1 25 (Format 2025, Little-Endian):**
-  - `Session (ID 1)`, `Lap Data (ID 2)`, `Event (ID 3)`, `Participants (ID 4)`, `Car Setups (ID 5)`, `Car Telemetry (ID 6)`, `Car Status (ID 7)`, `Car Damage (ID 10)`, `Session History (ID 11)` e `Tyre Sets (ID 12)`.
+- **Decodificação Multi-Simulador (Auto-Detecção UDP na porta `20777`):**
+  - **EA SPORTS F1 25 (Format 2025, Little-Endian):** `Session (ID 1)`, `Lap Data (ID 2)`, `Event (ID 3)`, `Participants (ID 4)`, `Car Setups (ID 5)`, `Car Telemetry (ID 6)`, `Car Status (ID 7)`, `Car Damage (ID 10)`, `Session History (ID 11)` e `Tyre Sets (ID 12)`.
+  - **Forza Motorsport & Forza Horizon 4/5 (Data Out UDP):** auto-detecção para `Sled (232B)`, `FM Car Dash (311B)` e `FH4/5 Car Dash (324B)` — velocidade, RPM, marchas, pedais, temperatura de pneus (°F → °C), combustível e tempos de volta integrados ao Dashboard e ao Voice Engineer.
+- **Análise de Voltas & Volta Teórica (`Session History` ID 11):**
+  - Histórico completo de voltas da sessão, setores S1/S2/S3, validade de track limits, melhor volta teórica (`S1 + S2 + S3`), potencial de ganho, gráfico de ritmo e stints de pneus.
 - **Voice Engineer 2.0 (Engenheiro de Pista Proativo em `pt-BR`):**
   - Alertas com controle de estado e histerese térmica (Motor, Freios, Carcaça dos Pneus), filtragem de voltas inválidas/pit-lane, fila com prioridades (`CRITICAL` interrompe inferiores) e perfil **RACE MODE**.
 - **Rádio Interativo (Push-to-Talk + 12 Comandos Rápidos):**

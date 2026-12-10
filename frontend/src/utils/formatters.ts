@@ -16,6 +16,19 @@ export function formatLapTimeMs(ms: number | null | undefined): string {
 }
 
 /**
+ * Formats a sector time in milliseconds: SS.mmm (or M:SS.mmm if >= 60s)
+ */
+export function formatSectorMs(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || ms <= 0) {
+    return '--.---';
+  }
+  if (ms >= 60_000) {
+    return formatLapTimeMs(ms);
+  }
+  return (ms / 1000).toFixed(3);
+}
+
+/**
  * Formats a delta in milliseconds with explicit +/- sign: +0.342s or -0.128s
  */
 export function formatDeltaMs(deltaMs: number | null | undefined): string {

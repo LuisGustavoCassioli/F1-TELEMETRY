@@ -8,6 +8,7 @@ import com.raceengineer.telemetry.packet.PlayerCarStatus;
 import com.raceengineer.telemetry.packet.PlayerCarTelemetry;
 import com.raceengineer.telemetry.packet.PlayerLapData;
 import com.raceengineer.telemetry.packet.PlayerParticipantInfo;
+import com.raceengineer.telemetry.packet.PlayerSessionHistory;
 import com.raceengineer.telemetry.packet.SessionTelemetryData;
 
 import java.util.Map;
@@ -38,6 +39,8 @@ public record ReceiverStatusDto(
         PlayerParticipantInfo playerParticipant,
         RaceStrategyAnalysisDto strategy,
         boolean formatSupported,
-        String decodingStatus
+        String decodingStatus,
+        PlayerSessionHistory playerSessionHistory,
+        String activeSimulator
 ) {
 }

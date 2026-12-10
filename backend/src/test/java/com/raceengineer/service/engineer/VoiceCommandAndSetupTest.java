@@ -87,7 +87,8 @@ class VoiceCommandAndSetupTest {
                 true, false, "0.0.0.0", 20777, 2025, 20,
                 0, 0, 0, 0, null, null, null, Map.of(),
                 null, null, null, null, null,
-                null, null, null, null, null, true, "AGUARDANDO"
+                null, null, null, null, null, true, "AGUARDANDO",
+                null, null
         );
 
         VoiceCommandResultDto res = interpreter.interpret("Como está o combustível?", disconnected);
