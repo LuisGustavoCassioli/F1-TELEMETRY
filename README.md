@@ -1,5 +1,9 @@
 # Race Engineer — F1 25 Telemetry & Voice Race Engineer
 
+[![CI](https://github.com/LuisGustavoCassioli/F1-TELEMETRY/actions/workflows/ci.yml/badge.svg)](https://github.com/LuisGustavoCassioli/F1-TELEMETRY/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/LuisGustavoCassioli/F1-TELEMETRY)](https://github.com/LuisGustavoCassioli/F1-TELEMETRY/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 Plataforma **open source**, **100% local e gratuita** de engenharia de corrida, telemetria em tempo real, estratégia e engenheiro de pista por voz em português brasileiro para **EA SPORTS F1 25** (Xbox Series S / PlayStation / PC).
 
 Sem nuvem, sem Docker, sem assinaturas e sem APIs pagas de IA — toda a interpretação de telemetria, comandos de voz, alertas e recomendações de setup é **determinística**.
