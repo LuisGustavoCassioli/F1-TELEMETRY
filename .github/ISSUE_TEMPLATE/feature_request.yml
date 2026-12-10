@@ -1,0 +1,34 @@
+name: Sugerir Funcionalidade / Novo Simulador
+description: Proponha uma melhoria, novo comando de voz, setup ou suporte a outro jogo.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área do projeto
+      options:
+        - Voice Engineer / Comandos de Voz
+        - Estratégia de Corrida / Telemetria
+        - Setup Advisor
+        - Dashboard Web / Mobile PWA
+        - Aplicativo Android Standalone
+        - Suporte a novo simulador (Forza, ACC, iRacing, etc.)
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Qual necessidade isso resolve?
+      description: Explique o caso de uso durante a pilotagem ou análise pós-sessão.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Solução proposta
+      description: Lembre-se que o projeto é 100% gratuito, local e determinístico (sem APIs pagas de IA ou nuvem).
+    validations:
+      required: true

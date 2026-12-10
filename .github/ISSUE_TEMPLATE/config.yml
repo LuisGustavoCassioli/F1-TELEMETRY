@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentação & Guia de Instalação
+    url: https://github.com/LuisGustavoCassioli/F1-TELEMETRY#readme
+    about: Consulte o README principal antes de abrir uma issue de configuração UDP ou Firewall.
